@@ -5,7 +5,7 @@ It presents my background and projects, shows my latest public GitHub repositori
 and includes a validated contact form. Assignment 4 is the final version: it builds on Assignments 1–3 and
 polishes the site into a finished, deployed product.
 
-**Live site:** https://github.com/llayank/202373010-LayanAlthagafi-assignment4
+**Live site:**  https://llayank.github.io/202373010-LayanAlthagafi-assignment4/
 
 ## Features
 
@@ -81,7 +81,7 @@ assignment4/
 1. Clone the repository:
 
    ```bash
-   git clone https://github.com/llayank/assignment4.git
+   git clone https://github.com/llayank/202373010-LayanAlthagafi-assignment4.git
    ```
 
 2. Open the `202373010-LayanAlthagafi-assignment4` folder.
