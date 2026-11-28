@@ -1,0 +1,160 @@
+# Technical Documentation
+
+Final version (Assignment 4) of my personal portfolio web application. It is a site written in plain HTML, CSS, and JavaScript, with no build step or libraries.
+
+## 1. Project Architecture
+
+The site keeps structure, style, and behaviour in separate files:
+
+| File | Responsibility |
+| --- | --- |
+| `index.html` | Semantic structure (`header`, `nav`, `main`, `section`, `article`, `footer`) and two `<template>` elements for project and repository cards |
+| `css/styles.css` | Theme variables, layout (Grid and Flexbox), components, animations, and responsive rules |
+| `js/script.js` | All behaviour, split into small `init…()` functions that are started on `DOMContentLoaded` |
+| `assets/images/favicon.svg` | Site icon (a small SVG, so it stays sharp at any size) |
+
+`script.js` sections:
+
+1. Settings and data (project array, level messages, sorting rules)
+2. Storage helpers
+3. Theme toggle
+4. Greeting and visitor name
+5. Visit timer
+6. Projects: filter, level, and sort
+7. GitHub repositories (API) and language breakdown
+8. Contact form validation
+9. Navigation: active section link
+10. Start-up
+
+## 2. API Integration
+
+**Endpoint:** `GET https://api.github.com/users/llayank/repos?sort=updated&per_page=30`
+
+**Flow:**
+
+1. An `IntersectionObserver` waits until the GitHub section is within 300px of the screen, then calls `loadRepos()`. Visitors who never scroll there don't send any request.
+2. `fetchRepos()` checks the `sessionStorage` cache first. Results younger than 10 minutes are reused.
+3. If the browser is offline, it stops with an `offline` error.
+4. `fetchWithTimeout()` uses an `AbortController` to cancel the request after 8 seconds.
+5. The response is checked (`response.ok`). Forked repositories are removed, the list is limited to 6, and only the needed fields are kept.
+6. The result is cached and rendered with the `repo-card-template`.
+7. The same list is passed to `renderLanguageSummary()`, which draws the language breakdown (see below).
+
+**Error handling:**
+
+| Situation | Message shown |
+| --- | --- |
+| No internet | "You appear to be offline…" |
+| Request takes over 8 seconds | "GitHub took too long to respond…" |
+| HTTP 403 / 429 (rate limit) | "GitHub's request limit was reached…" |
+| HTTP 404 | "The GitHub profile could not be found." |
+| Anything else | "My GitHub projects couldn't be loaded right now." |
+| Request succeeds but there are no repositories | "No public repositories yet." plus a profile link |
+
+Every error message comes with a **Try again** button that calls `loadRepos()` again.
+An `isLoading` flag ignores repeated clicks while a request is already running.
+If a load failed, an `online` event listener calls `loadRepos()` automatically when the browser reconnects.
+GitHub allows 60 requests per hour for visitors who aren't logged in. The cache keeps normal browsing well below that.
+
+### Language breakdown (Assignment 4)
+`countLanguages(repos)` counts how many repositories use each main language (repositories with no language are
+grouped as "Other"), works out each language's percentage, and sorts them from most to least used.
+`renderLanguageSummary()` then builds:
+
+- a horizontal bar with one segment per language, sized by percentage, and
+- a legend listing each language with its repository count.
+
+Colours come from five CSS variables (`--lang-0` … `--lang-4`) with separate values for light and dark themes.
+If there are more than five languages, the last shade is reused. The bar has an `aria-label`
+(for example "JavaScript 40%, HTML 20%") so screen-reader users get the same information.
+No extra API request is made; the feature reuses the data already fetched and cached.
+
+## 3. Complex Logic
+
+### Project filtering and sorting
+Projects are stored in a `projects` array (title, description, categories, tags, level, date).
+`getVisibleProjects()` runs three steps in order:
+
+1. **Technology filter:** keep projects whose `categories` include the selected filter (or all).
+2. **Level filter:** keep projects whose `level` matches (or all).
+3. **Sort:** apply the selected rule from `SORTERS` (newest, oldest, or name). Dates use ISO format (`YYYY-MM-DD`), so comparing them as text gives the correct order.
+
+All choices are kept in one `state` object. Every change goes through `setState()`, which updates the state, saves it, and calls `render()` once.
+`render()` rebuilds the cards and updates the buttons (`active` class and `aria-pressed`), the selects, the level message, the results count, and the empty-state message.
+
+### Contact form
+- `novalidate` turns off the browser's built-in popups, so JavaScript can show the same messages in every browser.
+- `VALIDATORS` holds one rule function per field, and each returns an error message or `""`.
+- A field is checked when the user leaves it (`blur`), then checked live (`input`) while they correct it.
+- On submit, all fields are validated at once. If any field is invalid, focus moves to the first one and submission stops.
+
+### Visit timer
+The timer stores the start time and calculates `Date.now() - startTime` every second.
+
+### Active navigation link (Assignment 4)
+`initActiveNav()` watches each section with an `IntersectionObserver` whose `rootMargin` is `-45% 0px -50% 0px`,
+so only a thin band in the middle of the screen counts. The link for the section in that band gets the
+`active` class (underline) and `aria-current="true"`.
+
+### Contact form sending
+There is no backend yet, so sending is simulated with an 800 ms delay. The page states that messages are not
+delivered, and the success message only confirms that the message passed every check.
+
+## 4. State Management
+
+| Key | Storage | Purpose |
+| --- | --- | --- |
+| `theme` | localStorage | `light` / `dark`. If nothing is saved, the system preference is used. |
+| `visitorName` | localStorage | Name shown in the greeting |
+| `projectFilter`, `projectLevel`, `projectSort` | localStorage | Last project choices |
+| `githubRepos` | sessionStorage | `{ savedAt, repos }` API cache |
+
+- Every storage access goes through `readStorage` / `writeStorage` / `removeStorage`, which use `try/catch`. If storage is blocked (for example in some private modes), the site still works; it just won't remember choices.
+- Restored project choices are checked against the options on the page, so an old or invalid saved value falls back to the default.
+- A small inline script in `<head>` applies the theme before the page is drawn, so dark-mode visitors never see a white flash.
+
+## 5. Performance
+
+- `defer` on `script.js` downloads it while the HTML is parsed.
+- `preconnect` to `api.github.com` starts the connection early.
+- The API is called only when needed (IntersectionObserver), and responses are cached.
+- Cards are built in a `DocumentFragment` and inserted in one DOM update.
+- Event delegation: one listener on the filter group instead of one per button.
+- Unused CSS (Interests and Languages sections from Assignment 2) was removed.
+- No photos, web fonts, or libraries to download; the only image is a small SVG favicon.
+- The language breakdown reuses the cached API data instead of making another request.
+
+## 6. Security and Accessibility
+
+- All user and API text is inserted with `textContent`, never `innerHTML`, so it can't inject HTML.
+- External links use `rel="noopener noreferrer"`.
+- Form fields are linked to their error messages with `aria-describedby` and marked with `aria-invalid`.
+- Status messages use `aria-live` / `role="status"` so screen readers announce them.
+- A "Skip to content" link, visible focus outlines, and good colour contrast in both themes (dark mode uses dark text on the purple accent).
+
+## 7. Responsive Design
+
+- **CSS Grid** (`repeat(auto-fit, minmax(280px, 1fr))`) for the project and repository cards.
+- **Flexbox** for the navigation, controls, tags, and forms.
+- **Media query** at `640px`: the navigation moves to its own row, padding is reduced, cards use one column, and the footer stacks.
+- **Media query** at `380px`: the name field and **Save** button stack, and navigation gaps shrink, for very narrow phones.
+
+## 8. Compatibility
+
+Uses standard features supported by all current major browsers (Chrome, Edge, Firefox, Safari):
+`fetch`, `AbortController`, `IntersectionObserver` (with a fallback that loads immediately), `<template>`, and CSS custom properties.
+
+## 9. Testing
+
+Checked in a headless Chrome browser at 1280px (desktop) and 375px (mobile), in light and dark themes:
+
+| Check | Result |
+| --- | --- |
+| Technology + level filters with no match | Shows "Showing 0 of 3 projects" and the empty state; **Reset filters** restores all 3 |
+| Saving a visitor name | Greeting updates to include the name |
+| Submitting an empty contact form | Field errors shown, focus moves to the first invalid field |
+| Submitting a valid contact form | Success message shown and form resets |
+| GitHub request blocked | Error message and **Try again** button shown, no script errors |
+| GitHub request with sample data | Cards and language breakdown render correctly |
+| Scrolling to a section | Matching navigation link is underlined |
+| JavaScript console | No errors |
